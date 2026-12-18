@@ -2,6 +2,15 @@
 
 Notable changes per release. Dates are release dates; unreleased work sits at the top.
 
+## [3.4.2] — 2026-12-18
+
+### Fixed
+
+- Card URIs end in a hash of the card's HTML, such as `ui://web3-tools/results/056fbf139b86`.
+  A host may keep a card for as long as its URI stays the same, reconnects included, so the
+  3.4.1 portfolio fix never reached a host that had drawn the 3.4.0 card. A changed card now
+  arrives under a new URI.
+
 ## [3.4.1] — 2026-12-18
 
 ### Changed
