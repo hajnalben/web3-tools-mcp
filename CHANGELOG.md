@@ -2,6 +2,18 @@
 
 Notable changes per release. Dates are release dates; unreleased work sits at the top.
 
+## [3.4.1] — 2026-12-18
+
+### Changed
+
+- The portfolio card charts the allocation as ranked bars, by asset or by chain, each
+  with its share and value, in place of the thin bar of chain shares.
+
+### Fixed
+
+- The portfolio card no longer hangs on "Waiting for the result" for a wallet with eight
+  holdings or fewer. A card that cannot draw a result now says so.
+
 ## [3.4.0] — 2026-12-18
 
 ### Added
