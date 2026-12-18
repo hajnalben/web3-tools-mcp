@@ -2,6 +2,7 @@ import { type Address, formatUnits, type Hex, isAddress, zeroAddress } from 'vie
 import { z } from 'zod'
 import { CHAINS, type ChainName, SUPPORTED_CHAINS } from '../../chains.js'
 import { getClientManager } from '../../client.js'
+import { cardChains } from '../../ui.js'
 import { createTool, formatResponse, MAX_BATCH, rpcReason } from '../../utils.js'
 
 /** Token ids per DefiLlama price request, to keep the URL short. */
@@ -95,16 +96,31 @@ async function erc20Balances(chain: ChainName, address: Address) {
   return { balances, truncated: Boolean(pageKey) }
 }
 
+async function priced(chain: ChainName, held: [string, bigint][]) {
+  const prices =
+    held.length > 0
+      ? await llamaPrices(
+          chain,
+          held.map(([token]) => token)
+        )
+      : new Map<string, LlamaPrice>()
+  return { held, prices }
+}
+
 async function holdingsOn(chain: ChainName, address: Address, minValueUsd: number) {
-  const [native, erc20] = await Promise.all([
-    getClientManager().getClient(chain).getBalance({ address }),
+  // A wallet buried in spam can fail its token scan or the pricing of it; the native balance
+  // must not go down with it.
+  const [native, tokens] = await Promise.all([
+    getClientManager()
+      .getClient(chain)
+      .getBalance({ address })
+      .then((balance) => priced(chain, balance > 0n ? [[zeroAddress, balance]] : [])),
     erc20Balances(chain, address)
+      .then(async (scan) => ({ truncated: scan.truncated, ...(await priced(chain, scan.balances)) }))
+      .catch((error: unknown) => ({ truncated: false, held: [], prices: new Map<string, LlamaPrice>(), error: rpcReason(error) }))
   ])
-  const held = native > 0n ? [[zeroAddress, native] as [string, bigint], ...erc20.balances] : erc20.balances
-  const prices = await llamaPrices(
-    chain,
-    held.map(([token]) => token)
-  )
+  const held = [...native.held, ...tokens.held]
+  const prices = new Map([...native.prices, ...tokens.prices])
 
   const holdings = []
   let unpriced = 0
@@ -131,7 +147,14 @@ async function holdingsOn(chain: ChainName, address: Address, minValueUsd: numbe
     })
   }
 
-  return { chain, holdings, unpriced, belowMinValue, truncated: erc20.truncated }
+  return {
+    chain,
+    holdings,
+    unpriced,
+    belowMinValue,
+    truncated: tokens.truncated,
+    tokensFailed: 'error' in tokens ? tokens.error : undefined
+  }
 }
 
 export default {
@@ -205,9 +228,16 @@ export default {
       )
       const holdings = scanned.flatMap((result) => result.holdings).sort((a, b) => b.valueUsd - a.valueUsd)
       const truncatedChains = scanned.filter((result) => result.truncated).map((result) => result.chain)
+      const tokenScanFailed = scanned
+        .filter((result) => result.tokensFailed)
+        .map((result) => ({ chain: result.chain, error: result.tokensFailed, nativeBalanceKept: true }))
 
-      return formatResponse({
+      const result = formatResponse({
         address,
+        // In the result as well as the description: a total read on its own looks complete.
+        covers:
+          'Wallet balances only: native and ERC20 tokens. Protocol positions that leave no token in the wallet ' +
+          '(Aave v4 spokes, Morpho Blue markets, Fluid, perps) are not counted.',
         totalUsd: Math.round(holdings.reduce((sum, holding) => sum + holding.valueUsd, 0) * 100) / 100,
         holdings,
         hidden: {
@@ -215,8 +245,10 @@ export default {
           belowMinValue: scanned.reduce((sum, result) => sum + result.belowMinValue, 0)
         },
         ...(truncatedChains.length > 0 && { truncatedChains }),
+        ...(tokenScanFailed.length > 0 && { tokenScanFailed }),
         ...(failedChains.length > 0 && { failedChains })
       })
+      return { ...result, _meta: cardChains(chains) }
     },
     // alchemy_getTokenBalances is what finds the tokens; no other RPC here indexes them.
     () => Boolean(getClientManager().getConfig().alchemyApiKey)

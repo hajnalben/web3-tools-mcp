@@ -177,6 +177,32 @@ describe('get_logs arguments', () => {
     expect(capped.truncated).toBe(true)
     expect(capped.nextBlock).toBe(String(MAX_LOGS))
     expect(capLogs(logs.slice(0, 3))).toEqual({ logs: expect.any(Array) })
+
+    const sampled = capLogs(logs, 10)
+    expect(sampled.logs).toHaveLength(10)
+    expect(sampled.nextBlock).toBe('10')
+  })
+
+  it('leaves out the raw log once it is decoded, and keeps it when decoding came up empty', () => {
+    const log = {
+      address: a,
+      blockHash: null,
+      blockNumber: 1n,
+      data: '0x01',
+      logIndex: 0,
+      topics: ['0x02'],
+      transactionHash: null,
+      transactionIndex: 0,
+      eventName: 'Transfer'
+    }
+    const [decoded, raw] = capLogs([
+      { ...log, args: { value: 1n } },
+      { ...log, args: undefined }
+    ] as Parameters<typeof capLogs>[0]).logs
+
+    expect(decoded).not.toHaveProperty('data')
+    expect(decoded).not.toHaveProperty('topics')
+    expect(raw).toMatchObject({ data: '0x01', topics: ['0x02'] })
   })
 })
 

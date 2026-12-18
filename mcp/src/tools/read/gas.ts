@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { getClientManager, SUPPORTED_CHAINS } from '../../client.js'
 import { enrichTransfers } from '../../preview.js'
 import type { ChainName } from '../../types.js'
+import { cardChains } from '../../ui.js'
 import { convertArgumentsToTypes, createTool, formatResponse, MAX_BATCH, rpcReason } from '../../utils.js'
 
 /** Alchemy's bundle method takes at most this many transactions. */
@@ -234,24 +235,30 @@ export default {
           })
         }
 
-        return formatResponse({
-          success: true,
-          chain: args.chain,
-          contractAddress: args.contractAddress,
-          functionName: abiItem.name,
-          result: decodedResult,
-          rawData: result.data,
-          gasEstimate: gasEstimate.toString(),
-          blockNumber: args.blockNumber || 'latest'
-        })
+        return {
+          ...formatResponse({
+            success: true,
+            chain: args.chain,
+            contractAddress: args.contractAddress,
+            functionName: abiItem.name,
+            result: decodedResult,
+            rawData: result.data,
+            gasEstimate: gasEstimate.toString(),
+            blockNumber: args.blockNumber || 'latest'
+          }),
+          _meta: cardChains([args.chain as ChainName])
+        }
       } catch (error) {
-        return formatResponse({
-          success: false,
-          chain: args.chain,
-          contractAddress: args.contractAddress,
-          error: rpcReason(error),
-          reverted: String(error instanceof Error ? error.message : error).includes('revert')
-        })
+        return {
+          ...formatResponse({
+            success: false,
+            chain: args.chain,
+            contractAddress: args.contractAddress,
+            error: rpcReason(error),
+            reverted: String(error instanceof Error ? error.message : error).includes('revert')
+          }),
+          _meta: cardChains([args.chain as ChainName])
+        }
       }
     }
   ),
@@ -314,7 +321,7 @@ export default {
         }
       }
 
-      return formatResponse({
+      const result = formatResponse({
         success: outcomes.every((outcome) => outcome.status === 'success'),
         chain,
         via,
@@ -327,6 +334,7 @@ export default {
           ...outcome
         }))
       })
+      return { ...result, _meta: cardChains([chain]) }
     },
     // Offered only where a provider RPC backs it: public endpoints rarely serve eth_simulateV1.
     () => Boolean(getClientManager().getConfig().alchemyApiKey)

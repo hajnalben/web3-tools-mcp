@@ -2,6 +2,35 @@
 
 Notable changes per release. Dates are release dates; unreleased work sits at the top.
 
+## [Unreleased]
+
+### Added
+
+- **Cards for read results.** In clients that render MCP Apps, `trace_transaction` draws a
+  foldable call tree that opens along the path to a failure, `get_portfolio` a total with
+  each chain's share and the holdings largest first, and `simulate_bundle` and
+  `simulate_contract` each call's pass or revert with its arguments, return value and
+  asset changes. Addresses and tokens link to the explorer. The card gets the whole trace
+  even when the model asked for the summary; the text the model reads is unchanged.
+- **`get_logs` takes a `limit`**, up to the existing 1000, to sample a busy event.
+
+### Changed
+
+- `get_portfolio` says in its result that it covers wallet balances only, so a position
+  that leaves no token in the wallet (an Aave v4 spoke, a Morpho Blue market, Fluid, perps)
+  is not mistaken for nothing.
+- `get_logs` leaves out each log's raw `topics`, `data`, `blockHash` and `transactionIndex`
+  once it is decoded, which cuts its output to about half; the raw log stays when decoding
+  comes up empty.
+- `trace_transaction` reports the RPC's own reason when it cannot trace, rather than
+  "RPC does not support debug_traceTransaction" for every refusal.
+
+### Fixed
+
+- `get_portfolio` keeps a chain's native balance when that chain's token scan or its
+  pricing fails, as it can on a wallet buried in spam, and lists the chain under
+  `tokenScanFailed`. Before, the whole chain went to `failedChains`.
+
 ## [3.3.1] — 2026-12-18
 
 ### Changed

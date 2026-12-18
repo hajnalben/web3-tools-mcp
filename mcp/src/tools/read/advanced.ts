@@ -11,12 +11,15 @@ import { z } from 'zod'
 import { isDebugNodeAvailable, simulateCallWithTrace, traceTransactionWithAnvil } from '../../anvil.js'
 import { getClientManager, SUPPORTED_CHAINS } from '../../client.js'
 import type { ChainName } from '../../types.js'
+import { cardChains } from '../../ui.js'
 import { convertArgumentsToTypes, createTool, formatResponse, rpcReason, summarizeTrace } from '../../utils.js'
 
 /** Past these, a trace would crowd everything else out of the agent's context. */
 const MAX_TRACE_CHARS = 50_000
 const MAX_INPUT_CHARS = 10_000
 const MAX_RECEIPT_LOGS = 100
+
+const MAX_CARD_TRACE_CHARS = 2_000_000
 
 const SUMMARIZE_DESCRIPTION =
   'Return a compact summary instead of the full trace: the path to the revert, or the top-level calls, with selectors only and no calldata.'
@@ -212,20 +215,9 @@ export default {
             params: [args.transactionHash, tracerOptions]
           })
         } catch (rpcError) {
-          // RPC tracing failed, will try Anvil fallback
-          const errorMessage = rpcReason(rpcError)
-          if (
-            errorMessage.includes('not supported') ||
-            errorMessage.includes('not available') ||
-            errorMessage.includes('method not found') ||
-            errorMessage.includes('does not exist')
-          ) {
-            // This is an expected error for public RPCs, try Anvil
-            traceResult = null
-          } else {
-            // Other error, store it but still try Anvil
-            traceResult = { rpcError: errorMessage }
-          }
+          // Kept word for word: whether the provider lacks the method, gates it behind a plan or
+          // just timed out decides what the operator should do about it.
+          traceResult = { rpcError: rpcReason(rpcError) }
         }
       }
 
@@ -250,7 +242,7 @@ export default {
               rpcError:
                 traceResult && typeof traceResult === 'object' && 'rpcError' in traceResult
                   ? (traceResult as { rpcError: string }).rpcError
-                  : 'RPC does not support debug_traceTransaction'
+                  : 'Not tried: useAnvil was set'
             }
           }
         } else if (!traceResult || (typeof traceResult === 'object' && 'rpcError' in traceResult)) {
@@ -261,7 +253,7 @@ export default {
             rpcError:
               traceResult && typeof traceResult === 'object' && 'rpcError' in traceResult
                 ? (traceResult as { rpcError: string }).rpcError
-                : 'RPC does not support debug_traceTransaction'
+                : 'Not tried: useAnvil was set'
           }
         }
       }
@@ -329,7 +321,13 @@ export default {
               trace: bounded.trace
             }
 
-      return formatResponse(result)
+      // The card draws the whole tree even when the model asked for the summary or the text was
+      // cut short; past this size a tree is too big to draw usefully anyway.
+      const cardTrace = !isPlainError && (JSON.stringify(traceResult) ?? '').length <= MAX_CARD_TRACE_CHARS
+      return {
+        ...formatResponse(result),
+        _meta: { ...cardChains([args.chain as ChainName]), ...(cardTrace && { 'web3-tools/trace': traceResult }) }
+      }
     }
   ),
 

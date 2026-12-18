@@ -155,8 +155,10 @@ Clients that render [MCP Apps](https://github.com/modelcontextprotocol/ext-apps)
 instead of the JSON. The three transaction tools get the decoded call, the simulation and the
 request's progress through approval and mining, followed live, with addresses linked to the
 explorer. `pair_phone_wallet` gets a scannable QR that turns into the connected wallet once
-one approves. The cards only show and follow; your wallet still does the signing. Other
-clients get the same text results as before.
+one approves. `trace_transaction` gets a foldable call tree opened along the path to a
+revert, `get_portfolio` the total with each chain's share, and the two simulation tools
+each call's pass or revert with its asset changes. The cards only show and follow; your
+wallet still does the signing. Other clients get the same text results as before.
 
 ### 📜 Contracts
 | Tool | |

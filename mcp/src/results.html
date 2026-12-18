@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Result</title>
+<style>
+  /* The host's theme first, so the card sits in its chat; the signing page's palette otherwise. */
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#ffffff, #161b22));
+    --bg-2: var(--color-background-secondary, light-dark(#f4f6f8, #1b212a));
+    --text: var(--color-text-primary, light-dark(#101620, #e6edf3));
+    --text-2: var(--color-text-secondary, light-dark(#58626f, #9aa5b1));
+    --border: var(--color-border-primary, light-dark(#e2e6ea, #262d38));
+    --accent: light-dark(#3856d6, #7d97ff);
+    --accent-soft: light-dark(#eef1fe, rgba(125, 151, 255, 0.14));
+    --ok: var(--color-text-success, light-dark(#0d7a45, #5ed39a));
+    --ok-bg: var(--color-background-success, light-dark(#eaf7f0, rgba(46, 160, 97, 0.14)));
+    --ok-ring: var(--color-border-success, light-dark(#bce3cd, rgba(94, 211, 154, 0.26)));
+    --bad: var(--color-text-danger, light-dark(#b3251d, #ff9a92));
+    --bad-bg: var(--color-background-danger, light-dark(#fdeeec, rgba(248, 81, 73, 0.13)));
+    --bad-ring: var(--color-border-danger, light-dark(#f4c6c2, rgba(255, 154, 146, 0.26)));
+    --warn: var(--color-text-warning, light-dark(#8a5a00, #f0c36d));
+    --warn-bg: var(--color-background-warning, light-dark(#fdf6e7, rgba(187, 128, 9, 0.14)));
+    --warn-ring: var(--color-border-warning, light-dark(#efdcae, rgba(240, 195, 109, 0.26)));
+    --sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    --mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  * { box-sizing: border-box; }
+  ::selection { background: var(--accent-soft); color: var(--text); }
+  body {
+    margin: 0;
+    padding: 18px 20px 16px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 var(--sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  [hidden] { display: none !important; }
+  a { color: inherit; text-decoration: none; border-radius: 3px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Addresses and tokens follow to the explorer without shouting over the data around them. */
+  .addr { border-bottom: 1px dotted color-mix(in srgb, currentColor 50%, transparent); transition: color 0.15s, border-color 0.15s; }
+  .addr:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* What this is */
+  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; text-wrap: balance; }
+  h1.figure { font-size: 26px; letter-spacing: -0.025em; }
+  .chain {
+    flex: none;
+    margin-top: 1px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--bg-2);
+    box-shadow: inset 0 0 0 1px var(--border);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .sub { margin: 3px 0 0; color: var(--text-2); font-size: 13px; }
+  .sub .mono { color: var(--text); }
+  .pending { margin: 14px 0 0; color: var(--text-2); font-size: 13px; animation: breathe 1.6s var(--ease) infinite alternate; }
+  @keyframes breathe { from { opacity: 1; } to { opacity: 0.45; } }
+
+  /* Things worth knowing about the result itself */
+  .callouts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+  .callout { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 13px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--ring); color: var(--ink); }
+  .callout svg { margin-top: 2px; }
+  .callout[data-tone=warn] { --tint: var(--warn-bg); --ring: var(--warn-ring); --ink: var(--warn); }
+  .callout[data-tone=bad] { --tint: var(--bad-bg); --ring: var(--bad-ring); --ink: var(--bad); }
+  .callout[data-tone=info] { --tint: transparent; --ring: transparent; --ink: var(--text-2); padding: 0 2px; }
+  .callout .mono { display: block; margin-top: 3px; font-size: 12px; word-break: break-word; opacity: 0.9; }
+
+  .panel { margin-top: 14px; border-radius: 10px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--border); font-size: 13px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 13px; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 12px; font-weight: 500; }
+  .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; }
+  .link-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .more { display: block; width: 100%; padding: 8px 13px; border-top: 1px solid var(--border); text-align: left; }
+
+  /* A portfolio */
+  .bar { display: flex; gap: 2px; height: 6px; margin-top: 14px; border-radius: 3px; overflow: hidden; }
+  .bar span, .legend i { background: color-mix(in srgb, var(--accent) calc(var(--o) * 100%), var(--bg-2)); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--text-2); font-size: 12px; }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .legend i { width: 8px; height: 8px; border-radius: 2px; }
+  .legend b { color: var(--text); font-weight: 500; }
+  .holdings { list-style: none; margin: 0; padding: 0 13px; }
+  .holding { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .holding:last-child { border-bottom: none; }
+  .holding .what, .holding .worth { display: grid; min-width: 0; }
+  .holding .worth { text-align: right; }
+  .holding strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .holding small { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .holding .worth small { font-family: var(--mono); font-size: 11.5px; }
+
+  /* A call tree */
+  .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+  .tree { padding: 6px 8px 8px; overflow-x: auto; }
+  .tree ul { margin-left: 9px; padding-left: 10px; border-left: 1px solid var(--border); }
+  .tree details > summary { list-style: none; cursor: pointer; }
+  .tree details > summary::-webkit-details-marker { display: none; }
+  .call { display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 2px 5px; border-radius: 6px; white-space: nowrap; }
+  summary .call:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+  .call .twisty { width: 12px; height: 12px; color: var(--text-2); transition: transform 0.2s var(--ease); }
+  details[open] > summary .twisty { transform: rotate(90deg); }
+  .call .leaf { width: 12px; flex: none; }
+  .call .kind { flex: none; min-width: 52px; color: var(--text-2); font: 500 10.5px/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
+  .call .fn { font-family: var(--mono); font-size: 12.5px; font-weight: 600; }
+  .call .fn.raw { font-weight: 400; color: var(--text-2); }
+  .call .target { color: var(--text-2); font-family: var(--mono); font-size: 12px; }
+  .call .value { color: var(--accent); font-family: var(--mono); font-size: 12px; }
+  .call .gas { margin-left: auto; padding-left: 14px; color: var(--text-2); font-family: var(--mono); font-size: 11.5px; }
+  .call[data-kind=static] { opacity: 0.72; }
+  .call[data-failed] .fn, .call[data-failed] .kind { color: var(--bad); }
+  .err { margin: 0 0 4px 24px; color: var(--bad); font-size: 12px; white-space: normal; word-break: break-word; }
+
+  /* Accounts a prestate or state-diff trace touched */
+  .accounts { list-style: none; margin: 0; padding: 0 13px; }
+  .account { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .account:last-child { border-bottom: none; }
+  .account small { color: var(--text-2); font-size: 12px; text-align: right; }
+
+  /* A simulation, step by step */
+  .steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; }
+  .step { position: relative; display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding-bottom: 14px; }
+  .step:last-child { padding-bottom: 0; }
+  .step::before { content: ""; position: absolute; top: 24px; bottom: 2px; left: 10px; width: 2px; background: var(--border); }
+  .step:last-child::before { display: none; }
+  .node { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--text-2); color: var(--text-2); }
+  .node svg { width: 13px; height: 13px; stroke-width: 2.25; }
+  .step[data-state=ok] .node { box-shadow: inset 0 0 0 1.5px var(--ok); color: var(--ok); }
+  .step[data-state=failed] .node { background: var(--bad); box-shadow: none; color: var(--bg); }
+  .step-head { display: flex; align-items: baseline; gap: 8px; min-height: 22px; }
+  .step-head strong { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .step-head .on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 13px; }
+  .step-head .gas { margin-left: auto; flex: none; color: var(--text-2); font-family: var(--mono); font-size: 11.5px; }
+  .step-note { margin: 2px 0 0; color: var(--text-2); font-size: 12.5px; word-break: break-word; }
+  .step-note.bad { color: var(--bad); }
+  .moves { margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--border); display: grid; gap: 3px; }
+  .move { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 12px; }
+  .move b { font-weight: 600; white-space: nowrap; }
+  .move span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dl.args { margin: 6px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font-size: 12.5px; }
+  dl.args dt { color: var(--text-2); }
+  dl.args dd { margin: 0; min-width: 0; font-family: var(--mono); font-size: 12px; text-align: right; word-break: break-all; }
+
+  /* A phone-width chat: a deep tree still scrolls sideways, but indents less to start with. */
+  @media (max-width: 380px) {
+    body { padding-inline: 16px; }
+    .tree ul { margin-left: 5px; padding-left: 6px; }
+    .call .kind { min-width: 0; }
+    .call .gas { display: none; }
+    .holding .worth small { font-size: 11px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <svg aria-hidden="true" style="display:none">
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  </svg>
+
+  <div class="head">
+    <div>
+      <h1 id="title">Working on it</h1>
+      <p class="sub" id="sub" hidden></p>
+    </div>
+    <span class="chain" id="chain" hidden></span>
+  </div>
+  <main id="body"><p class="pending">Waiting for the result</p></main>
+
+<script>
+'use strict'
+
+// Speaks MCP Apps (io.modelcontextprotocol/ui) to the host over postMessage, and draws the
+// result of a read tool that reads poorly as JSON: a call tree, a portfolio, a simulation.
+
+const $ = (id) => document.getElementById(id)
+const short = (hex) => (typeof hex === 'string' && hex.length > 12 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex)
+const num = (value) => Number(value ?? 0).toLocaleString('en-US')
+
+/** Exact, by keccak: a selector names one signature, so the name shown is never a guess. */
+const SELECTORS = {
+  '0xa9059cbb': 'transfer', '0x23b872dd': 'transferFrom', '0x095ea7b3': 'approve', '0x70a08231': 'balanceOf',
+  '0xdd62ed3e': 'allowance', '0x18160ddd': 'totalSupply', '0x313ce567': 'decimals', '0x95d89b41': 'symbol',
+  '0x06fdde03': 'name', '0xd0e30db0': 'deposit', '0x2e1a7d4d': 'withdraw', '0xd505accf': 'permit',
+  '0x128acb08': 'swap', '0xfa461e33': 'uniswapV3SwapCallback', '0x022c0d9f': 'swap', '0x0902f1ac': 'getReserves',
+  '0x3850c7bd': 'slot0', '0xac9650d8': 'multicall', '0x617ba037': 'supply'
+}
+
+/** Most nodes a call tree draws; past that the DOM costs more than the reading is worth. */
+const MAX_CALLS = 1500
+
+let nextId = 1
+const calls = new Map()
+let host = {}
+let args = {}
+let chains = {}
+
+function post(message) {
+  window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*')
+}
+
+function request(method, params) {
+  const id = nextId++
+  post({ id, method, params })
+  return new Promise((resolve, reject) => calls.set(id, { resolve, reject }))
+}
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window.parent) return
+  const message = event.data
+  if (!message || message.jsonrpc !== '2.0') return
+
+  if (!message.method && calls.has(message.id)) {
+    const call = calls.get(message.id)
+    calls.delete(message.id)
+    message.error ? call.reject(new Error(message.error.message)) : call.resolve(message.result)
+    return
+  }
+
+  switch (message.method) {
+    case 'ui/notifications/tool-input':
+      return showInput(message.params.arguments ?? {})
+    case 'ui/notifications/tool-result':
+      return showResult(message.params)
+    case 'ui/notifications/tool-cancelled':
+      return showFailure('Cancelled', message.params?.reason)
+    case 'ui/notifications/host-context-changed':
+      return applyContext(message.params)
+    case 'ui/resource-teardown':
+    case 'ping':
+      return post({ id: message.id, result: {} })
+  }
+})
+
+function applyContext(context) {
+  if (!context) return
+  if (context.theme) document.documentElement.style.colorScheme = context.theme
+  for (const [name, value] of Object.entries(context.styles?.variables ?? {})) {
+    if (value) document.documentElement.style.setProperty(name, value)
+  }
+}
+
+/** Every tool here answers with one JSON text block; an error result may not. */
+function parse(result) {
+  const text = result?.content?.find((block) => block.type === 'text')?.text
+  try {
+    return JSON.parse(text)
+  } catch {
+    return { success: false, error: text ?? 'No result' }
+  }
+}
+
+/** An element, its text always set as text; `null`, `undefined` and `false` children are skipped. */
+function h(tag, props, ...children) {
+  const node = document.createElement(tag)
+  for (const [key, value] of Object.entries(props ?? {})) {
+    if (value === undefined || value === false || value === null) continue
+    if (key === 'class') node.className = value
+    else if (key in node && typeof value !== 'string') node[key] = value
+    else node.setAttribute(key, value)
+  }
+  node.append(...children.flat(Infinity).filter((child) => child !== undefined && child !== null && child !== false))
+  return node
+}
+
+function svg(name) {
+  const template = document.createElement('template')
+  template.innerHTML = `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`
+  return template.content.firstChild
+}
+
+/** A link to the chain's explorer when the result says which, plain text otherwise. */
+function addr(address, chain, { text = short(address), path = 'address', className = 'mono' } = {}) {
+  const explorer = chains[chain]?.explorer
+  if (!address || !explorer) return h('span', { class: className, title: address }, text)
+  return h('a', { class: `${className} addr`, href: `${explorer}/${path}/${address}`, target: '_blank', rel: 'noopener', title: address }, text)
+}
+
+function callout(tone, text, detail) {
+  return h('li', { class: 'callout', 'data-tone': tone }, svg(tone === 'info' ? 'info' : tone === 'bad' ? 'x' : 'alert'), h('span', {}, text, detail && h('span', { class: 'mono' }, detail)))
+}
+
+function callouts(items) {
+  const list = items.filter(Boolean)
+  return list.length ? h('ul', { class: 'callouts' }, list) : null
+}
+
+function chainName(slug) {
+  return chains[slug]?.name ?? (slug ?? '').replace(/^./, (c) => c.toUpperCase())
+}
+
+function setHead(title, sub, { chain, figure = false } = {}) {
+  $('title').textContent = title
+  $('title').classList.toggle('figure', figure)
+  $('sub').replaceChildren(...[sub].flat().filter(Boolean))
+  $('sub').hidden = !sub
+  $('chain').textContent = chain ? chainName(chain) : ''
+  $('chain').hidden = !chain
+}
+
+/** Which tool this card shows, told apart by its arguments, which every host sends. */
+function kindOf(input, data = {}) {
+  if (input.transactionHash || data.transactionHash) return 'trace'
+  if (input.calls || data.calls) return 'bundle'
+  if (input.functionAbi || data.functionName || 'gasEstimate' in data || 'reverted' in data) return 'contract'
+  return 'portfolio'
+}
+
+function showInput(input) {
+  args = input
+  const kind = kindOf(input)
+  const fn = /function\s+(\w+)/.exec(input.functionAbi ?? '')?.[1]
+  const titles = {
+    trace: ['Tracing transaction', h('span', { class: 'mono' }, short(input.transactionHash))],
+    bundle: [`Simulating ${input.calls?.length ?? ''} transactions`.replace('  ', ' ')],
+    contract: [`Simulating ${fn ?? 'call'}()`],
+    portfolio: ['Valuing wallet', h('span', { class: 'mono' }, short(input.address))]
+  }
+  const [title, sub] = titles[kind]
+  setHead(title, sub, { chain: input.chain })
+}
+
+function showFailure(title, detail) {
+  setHead(title, null, { chain: args.chain })
+  $('body').replaceChildren(callouts([callout('bad', detail ?? 'The tool returned no result.')]) ?? '')
+}
+
+function showResult(result) {
+  const data = parse(result)
+  chains = result?._meta?.['web3-tools/chains'] ?? {}
+  if (result?.isError && !data.chain) return showFailure('Failed', data.error)
+
+  const views = { trace: traceView, bundle: bundleView, contract: contractView, portfolio: portfolioView }
+  $('body').replaceChildren(...[views[kindOf(args, data)](data, result?._meta ?? {})].flat(Infinity).filter(Boolean))
+}
+
+/* ---------- Portfolio ---------- */
+
+const usd = (value) =>
+  Number(value ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: value >= 1000 ? 0 : 2 })
+const compactUsd = (value) => Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 })
+const amount = (value) => Number(value).toLocaleString('en-US', { maximumSignificantDigits: 6 })
+
+function list(items) {
+  return new Intl.ListFormat('en', { type: 'conjunction' }).format(items)
+}
+
+/** Shares of the total, strongest first; past five chains the rest share one segment. */
+function shares(holdings) {
+  const byChain = new Map()
+  for (const holding of holdings) byChain.set(holding.chain, (byChain.get(holding.chain) ?? 0) + holding.valueUsd)
+  const ranked = [...byChain].map(([chain, value]) => ({ label: chainName(chain), value })).sort((a, b) => b.value - a.value)
+  if (ranked.length <= 5) return ranked
+  return [...ranked.slice(0, 4), { label: `${ranked.length - 4} more`, value: ranked.slice(4).reduce((sum, s) => sum + s.value, 0) }]
+}
+
+function portfolioView(data) {
+  const holdings = data.holdings ?? []
+  const chainCount = new Set(holdings.map((holding) => holding.chain)).size
+  const top = shares(holdings)
+  const lead = holdings[0]?.chain ?? Object.keys(chains)[0]
+  setHead(usd(data.totalUsd), [`Wallet tokens on ${chainCount} ${chainCount === 1 ? 'chain' : 'chains'} · `, addr(data.address, lead)], { figure: true })
+
+  const opacity = (i) => [1, 0.62, 0.4, 0.26, 0.16][i] ?? 0.16
+  const SHOWN = 8
+  const rows = holdings.map((holding, i) =>
+    h(
+      'li',
+      { class: 'holding', hidden: i >= SHOWN },
+      h(
+        'span',
+        { class: 'what' },
+        h('strong', {}, holding.token === 'native' ? holding.symbol : addr(holding.token, holding.chain, { text: holding.symbol, path: 'token', className: '' })),
+        h('small', {}, chainName(holding.chain))
+      ),
+      h('span', { class: 'worth' }, h('strong', {}, usd(holding.valueUsd)), h('small', {}, `${amount(holding.amount)} ${holding.symbol}`))
+    )
+  )
+  const more =
+    holdings.length > SHOWN &&
+    h('button', { class: 'link-button more', type: 'button' }, `Show all ${holdings.length} holdings`)
+  more?.addEventListener('click', () => {
+    for (const row of rows) row.hidden = false
+    more.remove()
+  })
+
+  const hidden = data.hidden ?? {}
+  const left = [
+    hidden.unpriced && `${num(hidden.unpriced)} tokens with no price`,
+    hidden.belowMinValue && `${num(hidden.belowMinValue)} worth under ${usd(args.minValueUsd ?? 1)}`
+  ].filter(Boolean)
+
+  return [
+    top.length > 1 && [
+      h('div', { class: 'bar', role: 'img', 'aria-label': top.map((s) => `${s.label} ${usd(s.value)}`).join(', ') }, top.map((s, i) => h('span', { style: `flex: ${s.value}; --o: ${opacity(i)}` }))),
+      h('ul', { class: 'legend' }, top.map((s, i) => h('li', {}, h('i', { style: `--o: ${opacity(i)}` }), s.label, h('b', {}, compactUsd(s.value)))))
+    ],
+    holdings.length
+      ? h('section', { class: 'panel', 'aria-label': 'Holdings' }, h('ul', { class: 'holdings' }, rows), more)
+      : callouts([callout('info', 'Nothing worth listing in this wallet on the chains looked at.')]),
+    callouts([
+      ...(data.failedChains ?? []).map((failed) => callout('bad', `Could not read ${chainName(failed.chain)}.`, failed.error)),
+      ...(data.tokenScanFailed ?? []).map((failed) => callout('warn', `Could not read the tokens on ${chainName(failed.chain)}; its native balance is counted.`, failed.error)),
+      data.truncatedChains?.length &&
+        callout('warn', `Stopped after 1,000 tokens on ${list(data.truncatedChains.map(chainName))}. A real token past that would be missed.`),
+      left.length && callout('info', `Left out: ${list(left)}.`),
+      data.covers && callout('info', data.covers)
+    ])
+  ]
+}
+
+/* ---------- Transaction trace ---------- */
+
+function weiToNative(hex, chain) {
+  const wei = BigInt(hex ?? '0x0')
+  if (wei === 0n) return undefined
+  const whole = Number(wei) / 1e18
+  return `${whole.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${chains[chain]?.symbol ?? 'ETH'}`
+}
+
+function method(input) {
+  if (!input || input === '0x') return { text: 'send', raw: false }
+  const selector = input.slice(0, 10)
+  return SELECTORS[selector] ? { text: `${SELECTORS[selector]}()`, raw: false } : { text: selector, raw: true }
+}
+
+function traceView(data, meta) {
+  const tree = meta['web3-tools/trace']
+  const status = data.receipt?.status ?? data.status
+  const chain = data.chain ?? args.chain
+  const hash = data.transactionHash ?? args.transactionHash
+  const gas = data.receipt?.gasUsed ?? data.gasUsed
+  setHead(
+    status === 'success' ? 'Transaction succeeded' : status === 'reverted' ? 'Transaction reverted' : 'Transaction trace',
+    [addr(hash, chain, { path: 'tx' }), gas && ` · ${num(gas)} gas used`],
+    { chain }
+  )
+
+  const failure = data.trace?.error
+  if (!tree && failure) {
+    return callouts([callout('bad', failure, data.trace.rpcError)])
+  }
+
+  const notes = callouts([data.note && callout('warn', data.note), data.truncated && callout('info', 'The text result was cut short for the model. The tree here is whole.')])
+  if (tree?.type) return [notes, callTree(tree, chain)]
+  if (tree) return [notes, accounts(tree, chain)]
+  return [notes, callouts([callout(data.hasError ? 'bad' : 'info', data.summary ?? 'No trace to draw.')])]
+}
+
+function callTree(root, chain) {
+  // Every call on the way to a failure opens by itself; the rest stay folded below the top level.
+  const failing = new Set()
+  const mark = (call) => {
+    const below = (call.calls ?? []).map(mark).some(Boolean)
+    if (call.error || below) failing.add(call)
+    return call.error || below
+  }
+  mark(root)
+
+  let drawn = 0
+  const KINDS = { STATICCALL: 'static', DELEGATECALL: 'delegate', CALLCODE: 'callcode', CREATE2: 'create2' }
+  const node = (call, depth) => {
+    drawn++
+    const children = drawn < MAX_CALLS ? (call.calls ?? []) : []
+    const fn = method(call.input)
+    const kind = KINDS[call.type] ?? call.type?.toLowerCase()
+    const line = h(
+      'div',
+      { class: 'call', 'data-kind': kind, 'data-failed': call.error ? '' : undefined },
+      children.length ? h('span', { class: 'twisty' }, svg('chevron')) : h('span', { class: 'leaf' }),
+      h('span', { class: 'kind' }, kind),
+      h('span', { class: `fn${fn.raw ? ' raw' : ''}` }, fn.text),
+      h('span', { class: 'target' }, 'on ', addr(call.to, chain, { className: '' })),
+      weiToNative(call.value, chain) && h('span', { class: 'value' }, weiToNative(call.value, chain)),
+      call.gasUsed && h('span', { class: 'gas' }, num(BigInt(call.gasUsed)))
+    )
+    const error = call.error && h('p', { class: 'err' }, call.revertReason ? `${call.error}: ${call.revertReason}` : call.error)
+    if (!children.length) return h('li', {}, line, error)
+    return h(
+      'li',
+      {},
+      h('details', { open: depth < 1 || failing.has(call) }, h('summary', {}, line), error, h('ul', {}, children.map((child) => node(child, depth + 1))))
+    )
+  }
+
+  const tree = h('ul', { class: 'tree' }, node(root, 0))
+  const total = (function count(call) {
+    return 1 + (call.calls ?? []).reduce((sum, child) => sum + count(child), 0)
+  })(root)
+  const toggle = h('button', { class: 'link-button', type: 'button' }, 'Expand all')
+  toggle.addEventListener('click', () => {
+    const open = toggle.textContent === 'Expand all'
+    for (const details of tree.querySelectorAll('details')) details.open = open
+    toggle.textContent = open ? 'Collapse all' : 'Expand all'
+  })
+  return h(
+    'section',
+    { class: 'panel', 'aria-label': 'Call tree' },
+    h('div', { class: 'panel-head' }, h('span', {}, `${num(total)} calls${drawn < total ? `, first ${num(drawn)} drawn` : ''}`), toggle),
+    tree
+  )
+}
+
+/** A prestate trace maps accounts to their state; a diff gives `pre` and `post` maps. */
+function accounts(trace, chain) {
+  const diff = Boolean(trace.pre || trace.post)
+  const pre = diff ? (trace.pre ?? {}) : trace
+  const post = diff ? (trace.post ?? {}) : {}
+  const rows = [...new Set([...Object.keys(pre), ...Object.keys(post)])].map((address) => {
+    const before = pre[address] ?? {}
+    const after = post[address] ?? {}
+    const slots = new Set([...Object.keys(before.storage ?? {}), ...Object.keys(after.storage ?? {})]).size
+    const what = diff
+      ? [
+          'balance' in after && 'balance',
+          'nonce' in after && 'nonce',
+          'code' in after && 'code',
+          slots && `${slots} storage ${slots === 1 ? 'slot' : 'slots'}`
+        ].filter(Boolean)
+      : [before.balance && weiToNative(before.balance, chain), slots && `${slots} storage ${slots === 1 ? 'slot' : 'slots'}`].filter(Boolean)
+    return h('li', { class: 'account' }, addr(address, chain), h('small', {}, what.length ? (diff ? `changed ${list(what)}` : list(what)) : '—'))
+  })
+  return h(
+    'section',
+    { class: 'panel', 'aria-label': 'Accounts touched' },
+    h('div', { class: 'panel-head' }, `${rows.length} ${rows.length === 1 ? 'account' : 'accounts'} ${diff ? 'changed' : 'touched'}`),
+    h('ul', { class: 'accounts' }, rows)
+  )
+}
+
+/* ---------- Simulations ---------- */
+
+function display(value) {
+  if (value === undefined || value === null) return undefined
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+/** Parameter names from a signature such as "function transfer(address to, uint256 amount)". */
+function paramNames(signature = '') {
+  const inside = /\(([^)]*)\)/.exec(signature)?.[1] ?? ''
+  return inside
+    .split(',')
+    .map((param) => param.trim().split(/\s+/))
+    .filter((parts) => parts[0])
+    .map((parts, i) => (parts.length > 1 ? parts.at(-1) : `arg${i}`))
+}
+
+function argList(signature, values = [], chain, from) {
+  const names = paramNames(signature)
+  const rows = [...(from ? [['from', from]] : []), ...values.map((value, i) => [names[i] ?? `arg${i}`, value])]
+  if (!rows.length) return null
+  return h(
+    'dl',
+    { class: 'args' },
+    rows.map(([name, value]) => [
+      h('dt', {}, name),
+      h('dd', {}, typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value) ? addr(value, chain, { className: '' }) : display(value))
+    ])
+  )
+}
+
+function step({ state, label, on, gas, notes, moves }, chain) {
+  return h(
+    'li',
+    { class: 'step', 'data-state': state },
+    h('span', { class: 'node' }, svg(state === 'failed' ? 'x' : 'check')),
+    h(
+      'div',
+      {},
+      h('div', { class: 'step-head' }, h('strong', {}, label), on && h('span', { class: 'on' }, 'on ', on), gas && h('span', { class: 'gas' }, `${num(gas)} gas`)),
+      notes,
+      moves?.length > 0 &&
+        h(
+          'div',
+          { class: 'moves' },
+          moves.map((move) =>
+            h(
+              'div',
+              { class: 'move' },
+              h('b', {}, `${move.amount ?? move.rawAmount} `, move.token ? addr(move.token, chain, { text: move.symbol ?? short(move.token), path: 'token', className: '' }) : (move.symbol ?? chains[chain]?.symbol ?? '')),
+              h('span', {}, addr(move.from, chain, { className: '' }), ' → ', addr(move.to, chain, { className: '' }))
+            )
+          )
+        )
+    )
+  )
+}
+
+function bundleView(data) {
+  const chain = data.chain ?? args.chain
+  const outcomes = data.calls ?? []
+  const count = outcomes.length
+  const firstFailure = outcomes.findIndex((outcome) => outcome.status !== 'success')
+  const title =
+    !count ? 'Simulation failed'
+    : data.success ? (count === 1 ? 'Simulation passes' : `All ${count} transactions pass`)
+    : count === 1 ? 'Simulation reverts'
+    : `Transaction ${firstFailure + 1} of ${count} reverts`
+  setHead(title, count ? `Simulated in one block, nothing sent · ${num(data.totalGasUsed)} gas` : 'Nothing was simulated', { chain })
+
+  if (!count) return callouts([callout('bad', data.error ?? 'The simulation did not run.', data.alchemyBundleError)])
+
+  // A token's symbol, where any transfer of it says so, names the contract a call went to.
+  const symbols = new Map(outcomes.flatMap((o) => o.assetChanges ?? []).filter((c) => c.token && c.symbol).map((c) => [c.token.toLowerCase(), c.symbol]))
+  return [
+    h(
+      'ol',
+      { class: 'steps' },
+      outcomes.map((outcome, i) => {
+        const input = args.calls?.[i] ?? {}
+        const target = outcome.to ?? input.to
+        return step(
+          {
+            state: outcome.status === 'success' ? 'ok' : 'failed',
+            label: outcome.functionName ? `${outcome.functionName}()` : input.data ? method(input.data).text : 'transfer',
+            on: addr(target, chain, { text: symbols.get(target?.toLowerCase()) ?? short(target), className: '' }),
+            gas: outcome.gasUsed,
+            notes: [
+              argList(input.functionAbi, input.args, chain),
+              outcome.error && h('p', { class: 'step-note bad' }, outcome.error.replace(/^The contract function "[^"]*" reverted with the following reason:\s*/, '')),
+              outcome.result !== undefined && h('p', { class: 'step-note' }, 'Returns ', h('span', { class: 'mono' }, display(outcome.result)))
+            ],
+            moves: outcome.assetChanges
+          },
+          chain
+        )
+      })
+    ),
+    callouts([data.via === 'eth_simulateV1' && callout('info', 'Simulated with eth_simulateV1, which reports native and ERC20 transfers only.')])
+  ]
+}
+
+function contractView(data) {
+  const chain = data.chain ?? args.chain
+  const fn = data.functionName ?? /function\s+(\w+)/.exec(args.functionAbi ?? '')?.[1] ?? 'call'
+  setHead(data.success ? `${fn}() succeeds` : `${fn}() reverts`, data.success ? `Simulated, nothing sent · ${num(data.gasEstimate)} gas estimated` : 'Simulated, nothing sent', { chain })
+  return h(
+    'ol',
+    { class: 'steps' },
+    step(
+      {
+        state: data.success ? 'ok' : 'failed',
+        label: `${fn}()`,
+        on: addr(data.contractAddress ?? args.contractAddress, chain, { className: '' }),
+        notes: [
+          argList(args.functionAbi, args.args, chain, args.from),
+          data.error && h('p', { class: 'step-note bad' }, data.error),
+          data.success && data.result !== undefined && h('p', { class: 'step-note' }, 'Returns ', h('span', { class: 'mono' }, display(data.result)))
+        ]
+      },
+      chain
+    )
+  )
+}
+
+// Every link goes through the host when it can open one; a sandboxed frame may not open tabs itself.
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('a[href]')
+  if (!link || !host.openLinks) return
+  event.preventDefault()
+  request('ui/open-link', { url: link.href }).catch(() => {})
+})
+
+new ResizeObserver(() => {
+  const { width, height } = document.documentElement.getBoundingClientRect()
+  post({ method: 'ui/notifications/size-changed', params: { width: Math.ceil(width), height: Math.ceil(height) } })
+}).observe(document.documentElement)
+
+request('ui/initialize', {
+  protocolVersion: '2026-01-26',
+  appInfo: { name: 'web3-tools results card', version: '1' },
+  appCapabilities: { availableDisplayModes: ['inline'] }
+}).then((result) => {
+  host = result?.hostCapabilities ?? {}
+  applyContext(result?.hostContext)
+  post({ method: 'ui/notifications/initialized', params: {} })
+})
+</script>
+</body>
+</html>

@@ -53,24 +53,23 @@ interface DecodedLog {
 function serializeLog(log: DecodedLog) {
   return {
     address: log.address,
-    blockHash: log.blockHash,
     blockNumber: log.blockNumber?.toString(),
-    data: log.data,
     logIndex: log.logIndex,
-    topics: log.topics,
     transactionHash: log.transactionHash,
-    transactionIndex: log.transactionIndex,
+    // The raw log repeats the decoded one at several times the size; it is only worth its
+    // place in the agent's context when decoding came up empty.
+    ...(log.args === undefined && { topics: log.topics, data: log.data }),
     decoded: { eventName: log.eventName, args: log.args }
   }
 }
 
 /** Resuming from `nextBlock` may repeat logs of that block already returned. */
-export function capLogs(logs: DecodedLog[]) {
-  if (logs.length <= MAX_LOGS) return { logs: logs.map(serializeLog) }
+export function capLogs(logs: DecodedLog[], limit = MAX_LOGS) {
+  if (logs.length <= limit) return { logs: logs.map(serializeLog) }
   return {
-    logs: logs.slice(0, MAX_LOGS).map(serializeLog),
+    logs: logs.slice(0, limit).map(serializeLog),
     truncated: true,
-    nextBlock: logs[MAX_LOGS]?.blockNumber?.toString()
+    nextBlock: logs[limit]?.blockNumber?.toString()
   }
 }
 
@@ -195,7 +194,7 @@ async function getLogsWithHypersync(
 export default {
   get_logs: createTool(
     'Query Contract Events',
-    `Search and decode contract events with filtering. Uses viem with hypersync fallback. Specify address and block ranges for best performance. Returns at most ${MAX_LOGS} logs; past that, truncated is true and nextBlock says where to resume.`,
+    `Search and decode contract events with filtering. Uses viem with hypersync fallback. Specify address and block ranges for best performance. Returns at most limit logs (${MAX_LOGS} by default); past that, truncated is true and nextBlock says where to resume.`,
     z.object({
       chain: z.enum(SUPPORTED_CHAINS).describe('The blockchain network to use'),
       eventAbi: z
@@ -209,7 +208,14 @@ export default {
         .optional()
         .describe(
           'Filter by indexed parameters: {"from": "0x123...", "to": "0x456..."}. A list matches any of its values: {"to": ["0x1...", "0x2..."]}'
-        )
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_LOGS)
+        .optional()
+        .describe(`Most logs to return (default and maximum ${MAX_LOGS}). Set it low to sample a busy event.`)
     }),
     async (args) => {
       const clientManager = getClientManager()
@@ -228,7 +234,7 @@ export default {
       const toBlockNum = args.toBlock ? BigInt(args.toBlock) : undefined
 
       const respond = (logs: DecodedLog[], dataSource: 'viem' | 'hypersync') => {
-        const capped = capLogs(logs)
+        const capped = capLogs(logs, args.limit)
         return formatResponse({
           ...capped,
           eventSignature: toEventSignature(abiItem),

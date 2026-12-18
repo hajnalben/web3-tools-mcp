@@ -1,5 +1,6 @@
 import { zeroAddress } from 'viem'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { getClientManager } from '../../src/client.js'
 import defiTools from '../../src/tools/read/defi.js'
 import { hasDefillamaPro } from '../setup.js'
 
@@ -67,6 +68,30 @@ describe('DeFi Tools', () => {
       expect(Math.min(...values)).toBeGreaterThanOrEqual(1)
     }
   )
+
+  it("keeps a chain's native balance when its token scan fails", async () => {
+    const client = {
+      getBalance: async () => 10n ** 18n,
+      request: async () => {
+        throw new Error('429 Too Many Requests')
+      }
+    }
+    const spy = vi.spyOn(getClientManager(), 'getClient').mockReturnValue(client as never)
+    try {
+      const result = await defiTools.get_portfolio.handler({
+        address: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045',
+        chains: ['base'],
+        minValueUsd: 1
+      })
+
+      const portfolio = JSON.parse(result.content[0].text)
+      expect(portfolio.holdings).toEqual([expect.objectContaining({ chain: 'base', token: 'native', amount: '1' })])
+      expect(portfolio.tokenScanFailed).toEqual([expect.objectContaining({ chain: 'base', nativeBalanceKept: true })])
+      expect(portfolio.failedChains).toBeUndefined()
+    } finally {
+      spy.mockRestore()
+    }
+  })
 
   it('rejects an invalid token address', async () => {
     await expect(defiTools.get_token_prices.handler({ chain: 'base', tokens: ['nope'] })).rejects.toThrow('Invalid token address')
