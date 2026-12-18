@@ -2,6 +2,15 @@
 
 Notable changes per release. Dates are release dates; unreleased work sits at the top.
 
+## [Unreleased]
+
+### Changed
+
+- The transaction tools tell the agent that several independent requests can be sent at
+  once, and a request awaiting approval no longer reads as a reason to stop: the wallet
+  queues the rest, so a batch of transfers needs one prompt and a click per approval, not a
+  prompt per transfer.
+
 ## [3.3.0] — 2026-11-23
 
 ### Added

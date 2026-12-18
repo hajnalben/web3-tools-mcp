@@ -148,7 +148,8 @@ omitted, the most recently paired is used.
 
 A request not approved within the call comes back with a `requestId` instead of hanging,
 and `check_signing_request` collects it — asking again would put a second prompt in front
-of your wallet.
+of your wallet. Independent requests can wait side by side: both signers queue them, so ten
+transfers go out in one turn and you approve them one after another.
 
 Clients that render [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) show a card
 instead of the JSON. The three transaction tools get the decoded call, the simulation and the

@@ -13,6 +13,11 @@ import { getWalletClient } from '../../wallet-client.js'
 import { getPhoneSigner } from '../../walletconnect.js'
 import { failure } from './errors.js'
 
+// Both signers queue requests, so a batch of independent transfers needs no round trip with
+// the user per transfer.
+const QUEUES =
+  ' Several independent transactions can be requested at once, in parallel calls: the wallet queues them and the user approves each in turn.'
+
 function generateRequestId(): string {
   return randomBytes(16).toString('hex')
 }
@@ -206,7 +211,7 @@ function awaitingApproval(request: SigningRequest) {
     signedWith: request.signer,
     what: request.summary,
     ...(request.preview && { preview: previewSummary(request.preview) }),
-    nextStep: `Tell the user to approve it${request.signer === 'phone' ? ' in their phone wallet — some wallets do not notify, so they may need to open the app themselves' : ' in the signing page'}, then call check_signing_request with requestId "${request.id}". Do not call this tool again: that would ask for a second signature.`,
+    nextStep: `Tell the user to approve it${request.signer === 'phone' ? ' in their phone wallet — some wallets do not notify, so they may need to open the app themselves' : ' in the signing page'}, then call check_signing_request with requestId "${request.id}". Do not ask for this one again: that would put a second signature request in the wallet. Other requests the user asked for that do not depend on this one can be sent now; the wallet queues them for approval.`,
     message: 'Sent to the wallet. Nothing has been signed or broadcast yet.'
   })
 }
@@ -263,7 +268,7 @@ function previewSummary(preview: TxPreview) {
 export default {
   send_native_token: createTool(
     'Send Native Token',
-    'Send native tokens (ETH, MATIC, BNB, etc.) to an address. Simulates the transaction, then sends it to the signer you choose for approval.',
+    `Send native tokens (ETH, MATIC, BNB, etc.) to an address. Simulates the transaction, then sends it to the signer you choose for approval.${QUEUES}`,
     z.object({
       chain: z.enum(SUPPORTED_CHAINS).describe('Blockchain network'),
       to: z.string().describe('Recipient address'),
@@ -310,7 +315,7 @@ export default {
 
   send_erc20_token: createTool(
     'Send ERC20 Token',
-    'Send ERC20 tokens to an address. Simulates the transfer, then sends it to the signer you choose for approval.',
+    `Send ERC20 tokens to an address. Simulates the transfer, then sends it to the signer you choose for approval.${QUEUES}`,
     z.object({
       chain: z.enum(SUPPORTED_CHAINS).describe('Blockchain network'),
       tokenAddress: z.string().describe('ERC20 token contract address'),
@@ -369,7 +374,7 @@ export default {
 
   write_contract: createTool(
     'Write Contract',
-    'Send a transaction that calls a state-changing contract function. Simulates it first, then asks your wallet to approve. Costs gas.',
+    `Send a transaction that calls a state-changing contract function. Simulates it first, then asks your wallet to approve. Costs gas.${QUEUES}`,
     z.object({
       chain: z.enum(SUPPORTED_CHAINS).describe('Blockchain network'),
       contractAddress: z.string().describe('Contract address'),
