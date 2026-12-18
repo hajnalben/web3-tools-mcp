@@ -2,7 +2,7 @@
 
 Notable changes per release. Dates are release dates; unreleased work sits at the top.
 
-## [Unreleased]
+## [3.3.1] — 2026-12-18
 
 ### Changed
 
