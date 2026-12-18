@@ -85,12 +85,20 @@
   .more { display: block; width: 100%; padding: 8px 13px; border-top: 1px solid var(--border); text-align: left; }
 
   /* A portfolio */
-  .bar { display: flex; gap: 2px; height: 6px; margin-top: 14px; border-radius: 3px; overflow: hidden; }
-  .bar span, .legend i { background: color-mix(in srgb, var(--accent) calc(var(--o) * 100%), var(--bg-2)); }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--text-2); font-size: 12px; }
-  .legend li { display: flex; align-items: center; gap: 6px; }
-  .legend i { width: 8px; height: 8px; border-radius: 2px; }
-  .legend b { color: var(--text); font-weight: 500; }
+  .allocation { margin-top: 16px; }
+  .allocation-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: var(--text-2); font-size: 12px; font-weight: 500; }
+  .tabs { display: flex; padding: 2px; border-radius: 8px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--border); }
+  .tabs button { padding: 2px 10px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; cursor: pointer; transition: color 0.15s, background 0.15s; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-pressed=true] { background: var(--bg); box-shadow: 0 0 0 1px var(--border); color: var(--text); }
+  .meters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, max-content) 1fr auto auto; gap: 7px 12px; align-items: center; font-size: 13px; }
+  .meter { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+  .meter-name { max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .meter[data-rest] .meter-name { color: var(--text-2); font-weight: 400; }
+  .track { height: 6px; border-radius: 3px; background: var(--accent-soft); overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+  .meter-share { min-width: 34px; color: var(--text-2); font-size: 12px; text-align: right; }
+  .meter-value { min-width: 52px; text-align: right; font-weight: 500; }
   .holdings { list-style: none; margin: 0; padding: 0 13px; }
   .holding { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
   .holding:last-child { border-bottom: none; }
@@ -158,6 +166,8 @@
     .call .kind { min-width: 0; }
     .call .gas { display: none; }
     .holding .worth small { font-size: 11px; }
+    .meters { column-gap: 10px; }
+    .meter-name { max-width: 92px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -347,37 +357,88 @@ function showResult(result) {
   if (result?.isError && !data.chain) return showFailure('Failed', data.error)
 
   const views = { trace: traceView, bundle: bundleView, contract: contractView, portfolio: portfolioView }
-  $('body').replaceChildren(...[views[kindOf(args, data)](data, result?._meta ?? {})].flat(Infinity).filter(Boolean))
+  try {
+    $('body').replaceChildren(...[views[kindOf(args, data)](data, result?._meta ?? {})].flat(Infinity).filter(Boolean))
+  } catch (error) {
+    $('body').replaceChildren(callouts([callout('bad', 'Could not draw this result. The answer in the chat is complete.', error.message)]))
+  }
 }
 
 /* ---------- Portfolio ---------- */
 
 const usd = (value) =>
   Number(value ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: value >= 1000 ? 0 : 2 })
-const compactUsd = (value) => Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 })
+const compactUsd = (value) =>
+  value >= 1000 ? Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }) : usd(value)
 const amount = (value) => Number(value).toLocaleString('en-US', { maximumSignificantDigits: 6 })
 
 function list(items) {
   return new Intl.ListFormat('en', { type: 'conjunction' }).format(items)
 }
 
-/** Shares of the total, strongest first; past five chains the rest share one segment. */
-function shares(holdings) {
-  const byChain = new Map()
-  for (const holding of holdings) byChain.set(holding.chain, (byChain.get(holding.chain) ?? 0) + holding.valueUsd)
-  const ranked = [...byChain].map(([chain, value]) => ({ label: chainName(chain), value })).sort((a, b) => b.value - a.value)
+/** Value per group, largest first; past five groups the rest fold into one row. */
+function shares(holdings, groupOf) {
+  const groups = new Map()
+  for (const holding of holdings) groups.set(groupOf(holding), (groups.get(groupOf(holding)) ?? 0) + holding.valueUsd)
+  const ranked = [...groups].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
   if (ranked.length <= 5) return ranked
-  return [...ranked.slice(0, 4), { label: `${ranked.length - 4} more`, value: ranked.slice(4).reduce((sum, s) => sum + s.value, 0) }]
+  return [...ranked.slice(0, 4), { label: `${ranked.length - 4} others`, value: ranked.slice(4).reduce((sum, s) => sum + s.value, 0), rest: true }]
+}
+
+function percent(part, whole) {
+  const share = (part / whole) * 100
+  if (share > 0 && share < 1) return '<1%'
+  if (share > 99 && share < 100) return '>99%'
+  return `${Math.round(share)}%`
+}
+
+/** Ranked bars on one baseline: shares that sit close together still read apart. */
+function allocation(holdings) {
+  const views = [
+    { name: 'Asset', groups: shares(holdings, (holding) => holding.symbol) },
+    { name: 'Chain', groups: shares(holdings, (holding) => chainName(holding.chain)) }
+  ].filter((view) => view.groups.length > 1)
+  if (!views.length) return null
+
+  const total = holdings.reduce((sum, holding) => sum + holding.valueUsd, 0)
+  const rows = h('ul', { class: 'meters' })
+  const show = (view) => {
+    for (const button of tabs) button.setAttribute('aria-pressed', button.textContent === view.name)
+    rows.setAttribute('aria-label', `Allocation by ${view.name.toLowerCase()}`)
+    rows.replaceChildren(
+      ...view.groups.map((group) =>
+        h(
+          'li',
+          { class: 'meter', 'data-rest': group.rest },
+          h('span', { class: 'meter-name', title: group.label }, group.label),
+          h('span', { class: 'track' }, h('i', { style: `width: max(2px, ${(group.value / total) * 100}%)` })),
+          h('span', { class: 'meter-share' }, percent(group.value, total)),
+          h('span', { class: 'meter-value' }, compactUsd(group.value))
+        )
+      )
+    )
+  }
+  const tabs = views.map((view) => {
+    const button = h('button', { type: 'button' }, view.name)
+    button.addEventListener('click', () => show(view))
+    return button
+  })
+  show(views[0])
+
+  return h(
+    'section',
+    { class: 'allocation' },
+    h('div', { class: 'allocation-head' }, h('span', {}, 'Allocation'), tabs.length > 1 ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Group by' }, tabs) : h('span', {}, `by ${views[0].name.toLowerCase()}`)),
+    rows
+  )
 }
 
 function portfolioView(data) {
   const holdings = data.holdings ?? []
   const chainCount = new Set(holdings.map((holding) => holding.chain)).size
-  const top = shares(holdings)
   const lead = holdings[0]?.chain ?? Object.keys(chains)[0]
   setHead(usd(data.totalUsd), [`Wallet tokens on ${chainCount} ${chainCount === 1 ? 'chain' : 'chains'} · `, addr(data.address, lead)], { figure: true })
 
-  const opacity = (i) => [1, 0.62, 0.4, 0.26, 0.16][i] ?? 0.16
   const SHOWN = 8
   const rows = holdings.map((holding, i) =>
     h(
@@ -393,8 +454,7 @@ function portfolioView(data) {
     )
   )
   const more =
-    holdings.length > SHOWN &&
-    h('button', { class: 'link-button more', type: 'button' }, `Show all ${holdings.length} holdings`)
+    holdings.length > SHOWN ? h('button', { class: 'link-button more', type: 'button' }, `Show all ${holdings.length} holdings`) : null
   more?.addEventListener('click', () => {
     for (const row of rows) row.hidden = false
     more.remove()
@@ -407,10 +467,7 @@ function portfolioView(data) {
   ].filter(Boolean)
 
   return [
-    top.length > 1 && [
-      h('div', { class: 'bar', role: 'img', 'aria-label': top.map((s) => `${s.label} ${usd(s.value)}`).join(', ') }, top.map((s, i) => h('span', { style: `flex: ${s.value}; --o: ${opacity(i)}` }))),
-      h('ul', { class: 'legend' }, top.map((s, i) => h('li', {}, h('i', { style: `--o: ${opacity(i)}` }), s.label, h('b', {}, compactUsd(s.value)))))
-    ],
+    allocation(holdings),
     holdings.length
       ? h('section', { class: 'panel', 'aria-label': 'Holdings' }, h('ul', { class: 'holdings' }, rows), more)
       : callouts([callout('info', 'Nothing worth listing in this wallet on the chains looked at.')]),
