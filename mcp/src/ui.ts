@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CHAINS, type ChainName } from './chains.js'
@@ -13,10 +14,24 @@ import { getClientManager } from './client.js'
  * simulation that reads poorly as JSON. A host without MCP Apps ignores all of this and the
  * tool's text result is the whole answer.
  */
-export const SIGNING_UI = 'ui://web3-tools/signing-request'
-export const PAIRING_UI = 'ui://web3-tools/pair-wallet'
-export const RESULTS_UI = 'ui://web3-tools/results'
 const MIME_TYPE = 'text/html;profile=mcp-app'
+
+/**
+ * A card's HTML, copied beside this file by the build as the clear-signing index is. Hosts may
+ * keep a card for as long as its URI stays the same, through a reconnect too, so the URI
+ * carries a hash of the HTML and a changed card reaches them under a new one.
+ */
+function card(name: string) {
+  const html = readFileSync(new URL(`./${name}.html`, import.meta.url), 'utf8')
+  return { html, uri: `ui://web3-tools/${name}/${createHash('sha256').update(html).digest('hex').slice(0, 12)}` }
+}
+
+const SIGNING = card('signing-request')
+const PAIRING = card('pair-wallet')
+const RESULTS = card('results')
+export const SIGNING_UI = SIGNING.uri
+export const PAIRING_UI = PAIRING.uri
+export const RESULTS_UI = RESULTS.uri
 
 /**
  * Names, native symbols and explorers of the chains a result mentions, for a card to label
@@ -52,30 +67,16 @@ export const TOOL_UI: Record<string, { resourceUri?: string; visibility?: Array<
 }
 
 const CARDS = [
-  { name: 'signing_request_card', title: 'Signing request', uri: SIGNING_UI, file: 'signing-request.html', ui: {} },
-  { name: 'results_card', title: 'Result', uri: RESULTS_UI, file: 'results.html', ui: {} },
+  { name: 'signing_request_card', title: 'Signing request', ...SIGNING, ui: {} },
+  { name: 'results_card', title: 'Result', ...RESULTS, ui: {} },
   // Copying the pairing link is the one way to pair that works in every wallet.
-  {
-    name: 'pair_wallet_card',
-    title: 'Pair a phone wallet',
-    uri: PAIRING_UI,
-    file: 'pair-wallet.html',
-    ui: { permissions: { clipboardWrite: {} } }
-  }
+  { name: 'pair_wallet_card', title: 'Pair a phone wallet', ...PAIRING, ui: { permissions: { clipboardWrite: {} } } }
 ]
 
 export function registerCards(server: McpServer) {
   for (const card of CARDS) {
     server.registerResource(card.name, card.uri, { title: card.title, mimeType: MIME_TYPE }, async () => ({
-      contents: [
-        {
-          uri: card.uri,
-          mimeType: MIME_TYPE,
-          // Copied beside this file by the build, as the clear-signing index is.
-          text: readFileSync(new URL(`./${card.file}`, import.meta.url), 'utf8'),
-          _meta: { ui: { prefersBorder: true, ...card.ui } }
-        }
-      ]
+      contents: [{ uri: card.uri, mimeType: MIME_TYPE, text: card.html, _meta: { ui: { prefersBorder: true, ...card.ui } } }]
     }))
   }
 }
